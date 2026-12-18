@@ -375,4 +375,11 @@
   ris_type: WEB
   zotero_type: webPage
 
-  
+alma_mappings:
+  by_illiad_request_type:
+    Article:
+      citation_type: CR
+      format: DIGITAL
+    Loan:
+      citation_type: BK
+      format: PHYSICAL
