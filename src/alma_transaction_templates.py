@@ -10,13 +10,13 @@ Templates are structured as nested dicts mapping citation type combinations to f
 mappings. Field mappings define how entry fields map to Alma transaction fields.
 
 Alma uses a different set of fields and enums than ILLiad:
-- citation_type and format are derived from the alma_mappings table in citation_types.yaml
+- citation_type and format are derived from alma_mappings.yaml
 - Alma request types use different codes/enums than ILLiad
 - Required fields vary by document type and format (Electronic vs Physical)
 
 Notes:
 - Alma field names and enums need to be verified against API documentation
-- Citation type mapping uses the alma_mappings table added to citation_types.yaml
+- Citation type mapping uses the request types defined in alma_mappings.yaml
 - Authors from RIS are converted to comma-separated strings for compatibility with Alma templates
 
 Author: Kristen Wilson, NC State Libraries, kmblake@ncsu.edu
@@ -25,7 +25,7 @@ Author: Kristen Wilson, NC State Libraries, kmblake@ncsu.edu
 import yaml
 import logging
 import os
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Tuple, Union
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ def get_alma_citation_type(illiad_request_type: str) -> Tuple[Optional[str], Opt
     """
     Map ILLiad request type to Alma citation_type and format.
 
-    This function loads the alma_mappings table from citation_types.yaml and matches
+    This function loads the mappings from alma_mappings.yaml and matches
     the provided ILLiad request type to retrieve the corresponding Alma citation_type
     and format. The mapping is simple: Article request types map to CR/DIGITAL, and
     Loan request types map to BK/PHYSICAL, regardless of the specific document type.
@@ -53,14 +53,14 @@ def get_alma_citation_type(illiad_request_type: str) -> Tuple[Optional[str], Opt
         - If no mapping exists, returns (None, None) and logs a warning.
     """
     try:
-        with open(os.path.join(os.path.dirname(__file__), "citation_types.yaml"), "r", encoding="utf-8") as file:
+        with open(os.path.join(os.path.dirname(__file__), "alma_mappings.yaml"), "r", encoding="utf-8") as file:
             config = yaml.safe_load(file)
     except (FileNotFoundError, yaml.YAMLError) as e:
-        logger.error("Failed to load citation_types.yaml: %s", str(e))
+        logger.error("Failed to load alma_mappings.yaml: %s", str(e))
         return None, None
 
     # Retrieve the mapping from the simplified structure
-    alma_mappings = config.get('alma_mappings', {}).get('by_illiad_request_type', {})
+    alma_mappings = config.get('by_illiad_request_type', {})
     mapping = alma_mappings.get(illiad_request_type)
 
     if mapping:
@@ -72,7 +72,7 @@ def get_alma_citation_type(illiad_request_type: str) -> Tuple[Optional[str], Opt
 
 def get_alma_transaction_templates_csv(
     email: str, pickup: str, row: Dict, illiad_request_type: str, illiad_doc_type: str
-) -> Dict[str, Dict[str, str]]:
+) -> Dict[str, Dict[str, Union[str, Dict[str, str]]]]:
     """
     Generate Alma transaction template for CSV-sourced citations.
 
@@ -101,7 +101,7 @@ def get_alma_transaction_templates_csv(
     # Get Alma citation type and format for this request type
     alma_citation_type, alma_format = get_alma_citation_type(illiad_request_type)
     
-    if not alma_citation_type:
+    if not alma_citation_type or not alma_format:
         logger.warning(
             "No Alma citation type mapping for request_type=%s",
             illiad_request_type
@@ -124,16 +124,22 @@ def get_alma_transaction_templates_csv(
             'issn': row.get('ISSN', ''),
             'doi': row.get('DOI', ''),
             'pickup_location_type': "LIBRARY",
-            'pickup_location': pickup,
-            'citation_type': alma_citation_type,
-            'format': alma_format,
+            'pickup_location': {
+                'value': pickup
+            },
+            'citation_type': {
+                "value": alma_citation_type
+            },
+            'format': {
+                'value': alma_format
+            },
         }
     }
 
 
 def get_alma_transaction_templates_ris(
     email: str, pickup: str, entry: Dict, illiad_request_type: str, illiad_doc_type: str
-) -> Dict[str, Dict[str, str]]:
+) -> Dict[str, Dict[str, Union[str, Dict[str, str]]]]:
     """
     Generate Alma transaction template for RIS-sourced citations.
 
@@ -163,7 +169,7 @@ def get_alma_transaction_templates_ris(
     # Get Alma citation type and format for this request type
     alma_citation_type, alma_format = get_alma_citation_type(illiad_request_type)
     
-    if not alma_citation_type:
+    if not alma_citation_type or not alma_format:
         logger.warning(
             "No Alma citation type mapping for request_type=%s",
             illiad_request_type
@@ -187,7 +193,7 @@ def get_alma_transaction_templates_ris(
             'doi': entry.get('doi', ''),
             'pickup_location_type': "LIBRARY",
             'pickup_location': pickup,
-            'citation_type': alma_citation_type,
-            'format': alma_format,
+            'citation_type': {'value': alma_citation_type},
+            'format': {'value': alma_format},
         }
     }

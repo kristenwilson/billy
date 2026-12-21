@@ -84,6 +84,9 @@ def create_transaction(
     else:
         return None, None, "Unknown file type.", "", ""
 
+    if system not in ('illiad', 'alma', 'both'):
+        return None, None, f"Unknown system: {system}", title, author
+
     illiad_transaction = None
     alma_transaction = None
     error_message = None
@@ -199,11 +202,7 @@ def _create_alma_transaction(
     # Get the single template from the dict (keyed by Alma citation type)
     template = next(iter(templates.values()))
 
-    transaction = {
-        k: entry.get(v, v) if isinstance(v, str) and v in entry else v
-        for k, v in template.items()
-    }
-    return transaction, None
+    return template.copy(), None
 
 
 def validate_illiad_transaction(transaction: Dict) -> Optional[str]:
@@ -264,8 +263,7 @@ def validate_alma_transaction(transaction: Dict) -> Optional[str]:
     Notes:
         - Required fields may vary based on format (DIGITAL vs PHYSICAL).
     """
-    # TODO: Determine actual required fields for Alma transactions
-    # Placeholder validation; update when Alma API requirements are known
+
     required_fields = ['user_id', 'title', 'citation_type', 'format']
 
     missing_fields = [
@@ -273,6 +271,12 @@ def validate_alma_transaction(transaction: Dict) -> Optional[str]:
         for field in required_fields
         if field not in transaction or not transaction[field]
     ]
+
+    for field in ('citation_type', 'format'):
+        if field not in missing_fields:
+            value = transaction[field]
+            if not isinstance(value, dict) or not value.get('value'):
+                missing_fields.append(field)
 
     if missing_fields:
         error_message = f'[Alma] The following required fields are missing: {", ".join(missing_fields)}.'

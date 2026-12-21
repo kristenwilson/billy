@@ -34,7 +34,7 @@ class Settings:
         alma_enabled: Whether to enable Alma transaction submission.
         alma_api_base: Base URL for the Alma API (if alma_enabled).
         alma_api_key: API key used to authenticate to the Alma API (if alma_enabled).
-        default_system: Default system to target ('illiad', 'alma', or 'both').
+        default_system: Default system to target ('illiad' or 'alma').
         pickup_locations: Allowed pickup locations parsed from PICKUP_LOCATIONS.
         data_files_dir: Absolute path to the data_files directory.
         results_dir: Absolute path to the results directory (test/normal mode).
@@ -87,32 +87,24 @@ def _load_settings(env_path: Optional[str] = None) -> Settings:
     if env_path:
         load_dotenv(env_path)
 
-    # ILLiad configuration (required)
+    # ILLiad configuration
     api_base = (os.getenv("API_BASE") or "").strip()
     api_key = (os.getenv("API_KEY") or "").strip()
     pickup_locations_raw = os.getenv("PICKUP_LOCATIONS", "")
     
     # Alma configuration (optional)
     alma_enabled_str = (os.getenv("ALMA_ENABLED") or "false").strip().lower()
+    if alma_enabled_str not in ("true", "1", "yes", "false", "0", "no"):
+        raise ConfigError("ALMA_ENABLED must be true or false")
     alma_enabled = alma_enabled_str in ("true", "1", "yes")
     alma_api_base = (os.getenv("ALMA_API_BASE") or "").strip() if alma_enabled else None
     alma_api_key = (os.getenv("ALMA_API_KEY") or "").strip() if alma_enabled else None
     default_system = (os.getenv("DEFAULT_SYSTEM") or "illiad").strip().lower()
     
-    # Validate core ILLiad values early to fail fast with a clear domain error.
-    if not api_base:
-        raise ConfigError("API_BASE not set; add to .env")
-    if not api_key:
-        raise ConfigError("API_KEY not set; add to .env")
-    
-    # Validate Alma configuration if enabled
-    if alma_enabled:
-        if not alma_api_base:
-            raise ConfigError("ALMA_ENABLED is true but ALMA_API_BASE not set; add to .env")
-        if not alma_api_key:
-            raise ConfigError("ALMA_ENABLED is true but ALMA_API_KEY not set; add to .env")
-        if default_system not in ("illiad", "alma", "both"):
-            raise ConfigError("DEFAULT_SYSTEM must be 'illiad', 'alma', or 'both'")
+    if default_system not in ("illiad", "alma"):
+        raise ConfigError("DEFAULT_SYSTEM must be 'illiad' or 'alma'")
+    if default_system == "alma" and not alma_enabled:
+        raise ConfigError("DEFAULT_SYSTEM is alma but ALMA_ENABLED is not true")
     
     # Normalize pickup locations into a list, ignoring empty items.
     pickup_locations = [p.strip() for p in pickup_locations_raw.split(",") if p.strip()]

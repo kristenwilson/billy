@@ -1,6 +1,6 @@
 # Billy - Bulk ILL, Y'all!
 ## Description
-A Python script that creates ILLiad interlibrary loan (ILL) transactions from a file of citation data.
+A Python script that creates interlibrary loan (ILL) transactions in ILLiad or Alma from a file of citation data.
 
 ## Prerequisites
 ### Install required libraries
@@ -12,17 +12,33 @@ To connect to the ILLiad API, ask your ILLiad administrator to create an API key
 ### Config
 Use `.env.example` to create `.env` in the project’s base directory (billy folder). Fill in the values for your ILLiad API base URL and key.
 
+For Alma, set `ALMA_ENABLED=true`, `ALMA_API_BASE`, and `ALMA_API_KEY`. Set
+`DEFAULT_SYSTEM=alma` to use Alma by default, or select a system per run as
+shown below. Only the selected system's API credentials are required.
+
 You can also enter the names of your pickup locations as they appear in ILLIad, for example: 
 
 ```PICKUP_LOCATIONS=Hill,Hunt,Design,Natural Resources,Veterinary Medicine,Textiles,METRC,Distance/Extension```
 
 ## Usage
 ```python
-python billy.py you@university.edu file.csv -p Pickup Location
+python src/billy.py you@university.edu file.csv -p "Pickup Location"
 ```
+Use `--system alma` or `--system illiad` to choose one destination for a run;
+the default is ILLiad unless `DEFAULT_SYSTEM` is set. For example:
+
+```shell
+python src/billy.py you@university.edu file.csv -p "Pickup Location" --system alma -t
+```
+
 Use `-t` to run the script in test mode. This will output a list of transactions and errors to review before submitting.
 
 Use `--dev` to run the script in developer mode. This will output a list of transactions and errors without submitting, log only to the console, and give the output file a deterministic filename (for future testing).
+Both test modes still check the user against the selected API. Alma integration
+should be tested against a non-production environment; its payload and response
+details are not fully verified. Alma user lookup uses the supplied email as the
+user identifier; non-active accounts currently generate a warning rather than
+blocking processing.
 
 ## RIS files
 RIS is a format for citation data used by many major databases and library applications. Place any RIS files you want to process in the 'data_files' folder. Properly formatted RIS files should be processed without any additional intervention.

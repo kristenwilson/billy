@@ -3,10 +3,10 @@
 billy.py - Main entry point for the Bulk ILL (Billy) application.
 
 This module orchestrates the complete workflow: parsing command-line arguments, validating
-input files, checking user credentials, processing citations, and creating ILLiad transactions.
+input files, checking users, processing citations, and creating ILLiad or Alma transactions.
 
 The script supports multiple modes:
-- Normal mode: submit transactions to ILLiad API.
+- Normal mode: submit transactions to the selected API.
 - Test mode (-t): validate and output results without submitting.
 - Developer mode (--dev): console logging, deterministic output filenames, no submissions.
 
@@ -34,6 +34,7 @@ from rispy_mapping import map_rispy
 from transaction_templates import map_citation_type
 from file_utils import validate_file, read_csv
 from api import check_user, submit_transaction
+from alma_api import check_user_alma, submit_transaction_alma
 from transaction import create_transaction, validate_transaction
 from logging_utils import setup_logging
 from typing import List, Tuple, Optional
@@ -57,7 +58,7 @@ from exceptions import (
 logger = logging.getLogger(__name__)
 
 
-def get_args() -> Tuple[str, str, str, bool, bool]:
+def get_args() -> Tuple[str, str, str, bool, bool, str]:
     """
     Parse and validate command-line arguments.
 
@@ -66,24 +67,25 @@ def get_args() -> Tuple[str, str, str, bool, bool]:
     one mode at a time.
 
     Returns:
-        Tuple (email, filename, pickup, test_mode, dev_mode).
+        Tuple (email, filename, pickup, test_mode, dev_mode, system).
         - email: User email address for the request.
         - filename: Input file name (CSV or RIS).
         - pickup: Pickup location (or empty string if not provided).
         - test_mode: True if -t/--test flag is set.
         - dev_mode: True if --dev flag is set.
+        - system: Target system for this run.
 
     Raises:
         SystemExit: On argument parse error or mutually exclusive flag conflict.
     """
     
     parser = argparse.ArgumentParser(
-        description='Create interlibrary loan transactions in ILLiad for articles in a CSV or RIS file.'
+        description='Create interlibrary loan transactions from a CSV or RIS file.'
     )
     parser.add_argument(
         'email', 
         help='The email address of the person who will receive the requested materials. ' \
-        'This person must already have a user account in ILLiad.'
+        'This person must already have an account in the selected system.'
     )
     parser.add_argument(
         'filename', 
@@ -95,6 +97,12 @@ def get_args() -> Tuple[str, str, str, bool, bool]:
         ' This is only needed if you are requesting physical materials.',
         choices=settings.pickup_locations,
         default=''
+    )
+    parser.add_argument(
+        '--system',
+        choices=('illiad', 'alma'),
+        default=settings.default_system,
+        help='Target system (defaults to DEFAULT_SYSTEM, or illiad).'
     )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -111,7 +119,7 @@ def get_args() -> Tuple[str, str, str, bool, bool]:
     )
     args = parser.parse_args()    
     
-    return args.email, args.filename, args.pickup, args.test, args.dev
+    return args.email, args.filename, args.pickup, args.test, args.dev, args.system
 
 
 def process_transaction(
@@ -123,9 +131,10 @@ def process_transaction(
     test_mode: bool,
     dev_mode: bool,
     messages: List[str],
-) -> None:
+    system: str = 'illiad',
+) -> bool:
     """
-    Process citations from a file and create ILLiad transactions.
+    Process citations from a file and create transactions for one system.
 
     This function is the core processing loop. For each citation entry, it:
     1. Maps the citation type to a standardized transaction type.
@@ -145,12 +154,15 @@ def process_transaction(
         test_mode: If True, write results but do not submit.
         dev_mode: If True, use console logging, deterministic filename, no submissions.
         messages: List to append human-readable status/error messages.
+        system: Target system, either 'illiad' or 'alma'.
 
-    Raises:
-        Does not raise; all errors are caught, recorded in results, and messages are appended.
+    Returns:
+        True if any entry failed, otherwise False.
     """
     # Compute effective test/dev mode (either flag disables submission)
     testing = test_mode or dev_mode
+    had_errors = False
+    messages.append(f'Target system: {system}')
 
     # Log which mode the script is running in
     if dev_mode:
@@ -194,16 +206,6 @@ def process_transaction(
         writer = csv.DictWriter(resultsfile, fieldnames=fieldnames)
         writer.writeheader()
 
-        # Initialize the result dictionary.
-        result = {
-            'Entry number': None, 
-            'Title': None, 
-            'Author': None, 
-            'Error': None, 
-            'Transaction': None, 
-            'Transaction number': None
-        }
-
         # Store the citations from the file in a list.
         # RIS citations will be mapped to standardized keys via map_rispy
         if filetype == 'ris':
@@ -213,6 +215,14 @@ def process_transaction(
        
         # Process a transaction for each entry.
         for i, entry in enumerate(citations, start=1):
+            result = {
+                'Entry number': i,
+                'Title': None,
+                'Author': None,
+                'Error': None,
+                'Transaction': None,
+                'Transaction number': None,
+            }
         
             # Get the citation type from the source file.
             if filetype == 'ris':
@@ -225,18 +235,26 @@ def process_transaction(
             transaction_type, illiad_request_type, illiad_doc_type = map_citation_type(citation_type)
 
             # Create the transaction based on the transaction type.
-            result['Transaction'], result['Error'], result['Title'], result['Author'] = create_transaction(filetype, transaction_type, illiad_request_type, illiad_doc_type, email, pickup, entry)
+            illiad_txn, alma_txn, error, title, author = create_transaction(
+                filetype, transaction_type, illiad_request_type, illiad_doc_type,
+                email, pickup, entry, system=system
+            )
+            result['Transaction'] = illiad_txn if system == 'illiad' else alma_txn
+            result['Error'], result['Title'], result['Author'] = error, title, author
+            if not error and result['Transaction'] is None:
+                result['Error'] = f'No {system} transaction was created.'
 
             # Log transaction for diagnostics
             logger.info("Transaction: %s", result['Transaction'])
 
             # Validate the transaction.
             if not result['Error']:
-                result['Error'] = validate_transaction(result['Transaction'])
+                result['Error'] = validate_transaction(result['Transaction'], system=system)
     
             # If there are any errors, write them to the results file.
             # Transaction will not be submitted if there are errors.
             if result['Error']:
+                had_errors = True
                 logger.info("Errors: %s", result['Error'])
                 writer.writerow(result)
                 messages.append(f'Entry {i}: ' + result['Error'])
@@ -250,12 +268,26 @@ def process_transaction(
                 result['Transaction number'] = 'n/a'
                 writer.writerow(result)
                 messages.append(f'Entry {i}: Created the following transaction data: ' + str(result['Transaction']))
-                logger.info(f"Transaction submitted: {result['Transaction number']}")
+                logger.info("Transaction prepared without submission")
 
             # If in normal mode, attempt to submit the transaction and append the transaction results to the results file.
             if not testing:        
                 try:
-                    result['Transaction number'], result['Error'] = submit_transaction(result['Transaction'], settings.api_base, settings.api_key, i)
+                    if system == 'illiad':
+                        result['Transaction number'], result['Error'] = submit_transaction(
+                            result['Transaction'], settings.api_base, settings.api_key, i
+                        )
+                    else:
+                        if not settings.alma_api_base or not settings.alma_api_key:
+                            raise ConfigError("Alma API credentials are not configured.")
+                        success, outcome = submit_transaction_alma(
+                            result['Transaction'], settings.alma_api_base,
+                            settings.alma_api_key, email, messages
+                        )
+                        if success:
+                            result['Transaction number'] = outcome
+                        else:
+                            result['Error'] = outcome
                 except TransactionSubmissionError as e:
                     # Per-entry submission failure: record error and continue.
                     logger.error("Submission failed for entry %s: %s", i, e)
@@ -266,7 +298,9 @@ def process_transaction(
                 if result['Transaction number']:
                     messages.append(f'Entry {i}: Created transaction number {result["Transaction number"]}')
                 else:
+                    had_errors = True
                     messages.append(f'Entry {i}: {result["Error"]}')        
+    return had_errors
 
 def main(
     email: Optional[str] = None,
@@ -274,6 +308,7 @@ def main(
     pickup: Optional[str] = None,
     test_mode: Optional[bool] = None,
     dev_mode: Optional[bool] = None,
+    system: Optional[str] = None,
 ) -> None:
     """
     Main entry point: orchestrate the entire workflow.
@@ -288,6 +323,7 @@ def main(
         pickup: Pickup location (optional; parsed from CLI if None).
         test_mode: Test flag (optional; parsed from CLI if None).
         dev_mode: Developer flag (optional; parsed from CLI if None).
+        system: Target system (defaults to the configured default).
 
     Exit codes:
         0: Success (no per-entry errors).
@@ -303,28 +339,45 @@ def main(
     
     # Get command line arguments
     if email is None or filename is None or pickup is None or test_mode is None or dev_mode is None:
-        email, filename, pickup, test_mode, dev_mode = get_args()
+        email, filename, pickup, test_mode, dev_mode, system = get_args()
+    if system is None:
+        system = settings.default_system
     
     # Initialize logging (console-only for dev mode, file for others)
     log_file_path = os.path.join(os.path.dirname(__file__), "billy.log")
+    secrets = [key for key in (settings.api_key, settings.alma_api_key) if key]
     if dev_mode:
-        setup_logging(log_file=log_file_path, console_only=True, secrets=[settings.api_key])
+        setup_logging(log_file=log_file_path, console_only=True, secrets=secrets)
     else:
-        setup_logging(log_file=log_file_path, console=False, secrets=[settings.api_key])
+        setup_logging(log_file=log_file_path, console=False, secrets=secrets)
         
     logger.info('Processing initiated')
-    logger.info(f'Arguments: email={email}, filename={filename}, pickup={pickup}, test_mode={test_mode}, dev_mode={dev_mode}')
+    logger.info(f'Arguments: email={email}, filename={filename}, pickup={pickup}, test_mode={test_mode}, dev_mode={dev_mode}, system={system}')
       
 
     try:
+        if system not in ('illiad', 'alma'):
+            raise ConfigError("System must be 'illiad' or 'alma'.")
+        if system == 'illiad' and (not settings.api_base or not settings.api_key):
+            raise ConfigError("API_BASE and API_KEY are required for ILLiad.")
+        if system == 'alma' and (
+            not settings.alma_enabled or not settings.alma_api_base or not settings.alma_api_key
+        ):
+            raise ConfigError("Alma requires ALMA_ENABLED, ALMA_API_BASE and ALMA_API_KEY.")
+
         # Validate the file and get file type.
         filepath, filetype, messages = validate_file(filename, messages)
 
-        # Check that the user exists and is cleared to request materials
-        messages = check_user(email, settings.api_base, settings.api_key, messages)
+        # Check the user in the selected system.
+        if system == 'illiad':
+            messages = check_user(email, settings.api_base, settings.api_key, messages)
+        else:
+            messages = check_user_alma(email, settings.alma_api_base, settings.alma_api_key, messages)
         
         # Process citations and create transactions.
-        process_transaction(filetype, email, filename, filepath, pickup, test_mode, dev_mode, messages)
+        had_errors = process_transaction(
+            filetype, email, filename, filepath, pickup, test_mode, dev_mode, messages, system
+        )
     
     # User-related errors: account doesn't exist or isn't cleared
     except (UserNotFoundError, UserNotClearedError) as e:
@@ -390,7 +443,7 @@ def main(
         logger.info(f"Developer test mode: {len(messages)} messages printed to cmd (not billy.log).")
 
     # Exit with non-zero code if any per-entry errors were recorded.
-    if any('Error' in (message or '') for message in messages):
+    if had_errors:
         sys.exit(5)
 
 if __name__ == '__main__':
