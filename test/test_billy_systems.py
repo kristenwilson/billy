@@ -13,8 +13,8 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 with patch.dict(os.environ, {
-    'API_BASE': 'https://illiad.example.test',
-    'API_KEY': 'illiad-test-key',
+    'ILLIAD_API_BASE': 'https://illiad.example.test',
+    'ILLIAD_API_KEY': 'illiad-test-key',
     'PICKUP_LOCATIONS_FILE': os.path.abspath(
         os.path.join(os.path.dirname(__file__), '..', 'pickup_locations.yaml')
     ),
@@ -39,8 +39,8 @@ class BillySystemTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.settings = replace(
             billy.settings,
-            api_base='https://illiad.example.test',
-            api_key='illiad-test-key',
+            illiad_api_base='https://illiad.example.test',
+            illiad_api_key='illiad-test-key',
             alma_enabled=True,
             alma_api_base='https://alma.example.test',
             alma_api_key='alma-test-key',
@@ -202,7 +202,7 @@ class BillySystemTests(unittest.TestCase):
         }, clear=True):
             settings = config._load_settings()
         self.assertEqual(settings.default_system, 'alma')
-        self.assertEqual(settings.api_base, '')
+        self.assertEqual(settings.illiad_api_base, '')
 
     def test_pickup_location_file_configures_codes_per_system(self):
         pickup_file = self.root / 'pickup_locations.yaml'

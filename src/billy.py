@@ -287,7 +287,7 @@ def process_transaction(
                 try:
                     if system == 'illiad':
                         result['Transaction number'], result['Error'] = submit_transaction(
-                            result['Transaction'], settings.api_base, settings.api_key, i
+                            result['Transaction'], settings.illiad_api_base, settings.illiad_api_key, i
                         )
                     else:
                         if not settings.alma_api_base or not settings.alma_api_key:
@@ -357,7 +357,7 @@ def main(
     
     # Initialize logging (console-only for dev mode, file for others)
     log_file_path = os.path.join(os.path.dirname(__file__), "billy.log")
-    secrets = [key for key in (settings.api_key, settings.alma_api_key) if key]
+    secrets = [key for key in (settings.illiad_api_key, settings.alma_api_key) if key]
     if dev_mode:
         setup_logging(log_file=log_file_path, console_only=True, secrets=secrets)
     else:
@@ -370,8 +370,8 @@ def main(
     try:
         if system not in ('illiad', 'alma'):
             raise ConfigError("System must be 'illiad' or 'alma'.")
-        if system == 'illiad' and (not settings.api_base or not settings.api_key):
-            raise ConfigError("API_BASE and API_KEY are required for ILLiad.")
+        if system == 'illiad' and (not settings.illiad_api_base or not settings.illiad_api_key):
+            raise ConfigError("ILLIAD_API_BASE and ILLIAD_API_KEY are required for ILLiad.")
         if system == 'alma' and (
             not settings.alma_enabled or not settings.alma_api_base or not settings.alma_api_key
         ):
@@ -388,7 +388,9 @@ def main(
 
         # Check the user in the selected system.
         if system == 'illiad':
-            messages = check_user(email, settings.api_base, settings.api_key, messages)
+            messages = check_user(
+                email, settings.illiad_api_base, settings.illiad_api_key, messages
+            )
         else:
             messages = check_user_alma(email, settings.alma_api_base, settings.alma_api_key, messages)
         

@@ -7,14 +7,22 @@ A Python script that creates interlibrary loan (ILL) transactions in ILLiad or A
 ```python
 python -m pip install -r requirements.txt
 ```
-### ILLiad API
-To connect to the ILLiad API, ask your ILLiad administrator to create an API key for this project. You will also need the base URL for your ILLiad system. It will look like `https://your.illiad.edu/ILLiadWebPlatform`.
-### Config
-Use `.env.example` to create `.env` in the project’s base directory (billy folder). Fill in the values for your ILLiad API base URL and key.
+### APIs
+To connect to the ILLiad API, ask your ILLiad administrator to create an API key for this project. You will also need the base URL for your ILLiad system. It will look similar to `https://your.illiad.edu/ILLiadWebPlatform`.
 
-For Alma, set `ALMA_ENABLED=true`, `ALMA_API_BASE`, and `ALMA_API_KEY`. Set
-`DEFAULT_SYSTEM=alma` to use Alma by default, or select a system per run as
-shown below. Only the selected system's API credentials are required.
+To connect to the ILLiad API, ask your Alma administrator to create an API key for this project. It will need read/write access to the Users area. You will also need the base URL for your ILLiad system. It will look similar to `https://api-na.hosted.exlibrisgroup.com/almaws/v1`.
+
+### Config
+Use `.env.example` to create `.env` in the project’s base directory (billy folder). 
+- `ILLIAD_API_BASE`: your ILLiad API base URL
+- `ILLIAD_API_KEY`: ILLiad API key
+- `PICKUP_LOCATIONS_FILE`: Defaults to pickup_locations.yaml. See below for instructions on how to configure the file.
+- `ALMA_ENABLED`: Set to `true` to use Alma functionality.
+- `ALMA_API_BASE`: your Alma API base URL
+- `ALMA_API_KEY`: Alma API key
+- `DEFAULT_SYSTEM`: Choose `illiad` or `alma`. The other system can be selected per run. See below for more details.
+
+### Pickup Locations
 
 Pickup choices and their system-specific codes are configured in
 `pickup_locations.yaml`. Each label is shown as a CLI choice, while `illiad` and
@@ -39,13 +47,13 @@ Use `-t` to run the script in test mode. This will output a list of transactions
 Use `--dev` to run the script in developer mode. This will output a list of transactions and errors without submitting, log only to the console, and give the output file a deterministic filename (for future testing).
 Both test modes still check the user against the selected API.
 
-## Alma/Rapido notes
-Alma integration should be tested against a non-production environment; its payload and response
-details are not fully verified. Alma user lookup uses the supplied email or campus ID as the
-user identifier. Non-active accounts or expired accounts block processing.
+## Alma notes
+Work to integrate billy.py with Alma resource sharing request functionality is still in progress. See caveats below.
 
-Alma pickup locations must have an `alma` code in `pickup_locations.yaml`; the
-ILLiad and Alma codes are configured independently.
+Alma integration should be tested against a non-production environment; its payload and response details are not fully verified. 
+
+Alma user lookup uses the supplied email or campus ID as the
+user identifier. Non-active accounts or expired accounts block processing.
 
 ## RIS files
 RIS is a format for citation data used by many major databases and library applications. Place any RIS files you want to process in the 'data_files' folder. Properly formatted RIS files should be processed without any additional intervention.

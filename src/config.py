@@ -30,8 +30,8 @@ class Settings:
     Immutable container for application settings.
 
     Attributes:
-        api_base: Base URL for the ILLiad API.
-        api_key: API key used to authenticate to the ILLiad API.
+        illiad_api_base: Base URL for the ILLiad API.
+        illiad_api_key: API key used to authenticate to the ILLiad API.
         alma_enabled: Whether to enable Alma transaction submission.
         alma_api_base: Base URL for the Alma API (if alma_enabled).
         alma_api_key: API key used to authenticate to the Alma API (if alma_enabled).
@@ -42,8 +42,8 @@ class Settings:
         test_results_dir: Absolute path to the test results directory (dev mode).
     """
 
-    api_base: str
-    api_key: str
+    illiad_api_base: str
+    illiad_api_key: str
     alma_enabled: bool
     alma_api_base: Optional[str]
     alma_api_key: Optional[str]
@@ -132,8 +132,8 @@ def _load_settings(env_path: Optional[str] = None) -> Settings:
         load_dotenv(env_path)
 
     # ILLiad configuration
-    api_base = (os.getenv("API_BASE") or "").strip()
-    api_key = (os.getenv("API_KEY") or "").strip()
+    illiad_api_base = (os.getenv("ILLIAD_API_BASE") or "").strip()
+    illiad_api_key = (os.getenv("ILLIAD_API_KEY") or "").strip()
     # Alma configuration (optional)
     alma_enabled_str = (os.getenv("ALMA_ENABLED") or "false").strip().lower()
     if alma_enabled_str not in ("true", "1", "yes", "false", "0", "no"):
@@ -157,8 +157,8 @@ def _load_settings(env_path: Optional[str] = None) -> Settings:
     data_files_dir, results_dir, test_results_dir = _compute_paths()
     
     return Settings(
-        api_base=api_base,
-        api_key=api_key,
+        illiad_api_base=illiad_api_base,
+        illiad_api_key=illiad_api_key,
         alma_enabled=alma_enabled,
         alma_api_base=alma_api_base,
         alma_api_key=alma_api_key,
@@ -171,5 +171,5 @@ def _load_settings(env_path: Optional[str] = None) -> Settings:
 
 
 # Single source of truth for application configuration.
-# Other modules should import `settings` and reference attributes (e.g., settings.api_key).
+# Other modules should import `settings` and reference its attributes.
 settings: Settings = _load_settings()
