@@ -1,0 +1,10 @@
+pickup_locations:
+  - label: Library 1
+    illiad: Library 1
+    alma: LIB1
+  - label: Library 2
+    illiad: Library Two
+    alma: LIB2
+  - label: Library 3
+    illiad: L3
+    alma: null

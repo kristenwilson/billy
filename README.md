@@ -16,9 +16,12 @@ For Alma, set `ALMA_ENABLED=true`, `ALMA_API_BASE`, and `ALMA_API_KEY`. Set
 `DEFAULT_SYSTEM=alma` to use Alma by default, or select a system per run as
 shown below. Only the selected system's API credentials are required.
 
-You can also enter the names of your pickup locations as they appear in ILLIad, for example: 
-
-```PICKUP_LOCATIONS=Hill,Hunt,Design,Natural Resources,Veterinary Medicine,Textiles,METRC,Distance/Extension```
+Pickup choices and their system-specific codes are configured in
+`pickup_locations.yaml`. Each label is shown as a CLI choice, while `illiad` and
+`alma` contain the respective API values. Use `null` for a system where a
+location is unavailable; choosing it for that system will report a validation
+error before making an API request. Set `PICKUP_LOCATIONS_FILE` in `.env` to use
+a different config file. Relative paths are resolved from the project directory.
 
 ## Usage
 ```python
@@ -34,11 +37,15 @@ python src/billy.py you@university.edu file.csv -p "Pickup Location" --system al
 Use `-t` to run the script in test mode. This will output a list of transactions and errors to review before submitting.
 
 Use `--dev` to run the script in developer mode. This will output a list of transactions and errors without submitting, log only to the console, and give the output file a deterministic filename (for future testing).
-Both test modes still check the user against the selected API. Alma integration
-should be tested against a non-production environment; its payload and response
-details are not fully verified. Alma user lookup uses the supplied email as the
-user identifier; non-active accounts currently generate a warning rather than
-blocking processing.
+Both test modes still check the user against the selected API.
+
+## Alma/Rapido notes
+Alma integration should be tested against a non-production environment; its payload and response
+details are not fully verified. Alma user lookup uses the supplied email or campus ID as the
+user identifier. Non-active accounts or expired accounts block processing.
+
+Alma pickup locations must have an `alma` code in `pickup_locations.yaml`; the
+ILLiad and Alma codes are configured independently.
 
 ## RIS files
 RIS is a format for citation data used by many major databases and library applications. Place any RIS files you want to process in the 'data_files' folder. Properly formatted RIS files should be processed without any additional intervention.

@@ -95,7 +95,7 @@ def get_args() -> Tuple[str, str, str, bool, bool, str]:
         '-p', '--pickup', 
         help='The library where the requested materials will be picked up.' \
         ' This is only needed if you are requesting physical materials.',
-        choices=settings.pickup_locations,
+        choices=list(settings.pickup_locations),
         default=''
     )
     parser.add_argument(
@@ -122,27 +122,18 @@ def get_args() -> Tuple[str, str, str, bool, bool, str]:
     return args.email, args.filename, args.pickup, args.test, args.dev, args.system
 
 
-def get_alma_pickup_locations(pickup: str) -> str:
-    """Convert an ILLiad pickup name to its Alma pickup code."""
+def get_pickup_location_code(pickup: str, system: str) -> str:
+    """Resolve a user-facing pickup label to the selected system's code."""
+    location = settings.pickup_locations.get(pickup)
+    if location is None:
+        raise ValidationError(f"Pickup location '{pickup}' is not configured.")
 
-    if not pickup:
-        return ''
-
-    alma_pickup_locations = {
-        'Hill': 'DHHILL',
-        'Hunt': 'HUNT',
-        'Design': 'DESIGN',
-        'Natural Resources': 'NRL',
-        'Veterinary Medicine': 'VETMED',
-    }
-
-    try:
-        return alma_pickup_locations[pickup]
-    except KeyError:
+    code = location.get(system)
+    if not code:
         raise ValidationError(
-            'The pickup location you have selected is '
-            'not valid for use with Alma.'
-        ) from None
+            f"Pickup location '{pickup}' has no {system} mapping configured."
+        )
+    return code
 
 def process_transaction(
     filetype: str,
@@ -388,9 +379,9 @@ def main(
         
         messages.append(f'Target system: {system}')
         
-        # Map the pickup location to the Alma pickup location code.
-        if system == 'alma' and pickup:
-            pickup = get_alma_pickup_locations(pickup)
+        # Validate and resolve the pickup before making an API request.
+        if pickup:
+            pickup = get_pickup_location_code(pickup, system)
         
         # Validate the file and get file type.
         filepath, filetype, messages = validate_file(filename, messages)

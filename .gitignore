@@ -171,3 +171,4 @@ data_files/results/*
 # Ignore test output files
 test/data/actual/*
 !test/data/actual/.gitkeep
+pickup_locations.yaml

@@ -15,7 +15,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 with patch.dict(os.environ, {
     'API_BASE': 'https://illiad.example.test',
     'API_KEY': 'illiad-test-key',
-    'PICKUP_LOCATIONS': 'Library',
+    'PICKUP_LOCATIONS_FILE': os.path.abspath(
+        os.path.join(os.path.dirname(__file__), '..', 'pickup_locations.yaml')
+    ),
     'ALMA_ENABLED': 'false',
     'DEFAULT_SYSTEM': 'illiad',
 }):
@@ -43,7 +45,7 @@ class BillySystemTests(unittest.TestCase):
             alma_api_base='https://alma.example.test',
             alma_api_key='alma-test-key',
             default_system='illiad',
-            pickup_locations=['Library'],
+            pickup_locations={'Hill': {'illiad': 'Hill', 'alma': 'DHHILL'}},
             data_files_dir=str(self.root),
             results_dir=str(self.root / 'results'),
             test_results_dir=str(self.root / 'dev-results'),
@@ -65,7 +67,7 @@ class BillySystemTests(unittest.TestCase):
 
     def run_main(self, system, *, filename='input.csv', test_mode=False, dev_mode=False):
         with redirect_stdout(io.StringIO()):
-            billy.main('user@example.test', filename, 'Library', test_mode, dev_mode, system)
+            billy.main('user@example.test', filename, 'Hill', test_mode, dev_mode, system)
 
     def results(self, dev=False):
         directory = self.root / ('dev-results' if dev else 'results')
@@ -93,6 +95,7 @@ class BillySystemTests(unittest.TestCase):
         payloads = [ast.literal_eval(row['Transaction']) for row in rows]
         self.assertEqual(payloads[0]['citation_type'], {'value': 'CR'})
         self.assertEqual(payloads[0]['format'], {'value': 'DIGITAL'})
+        self.assertEqual(payloads[0]['pickup_location'], {'value': 'DHHILL'})
         self.assertEqual(payloads[1]['citation_type'], {'value': 'BK'})
         self.assertEqual(payloads[1]['format'], {'value': 'PHYSICAL'})
 
@@ -119,7 +122,7 @@ class BillySystemTests(unittest.TestCase):
         with patch('alma_api.requests.get', return_value=response({
             'status': {'value': 'ACTIVE'}
         })), patch('alma_api.requests.post', side_effect=[
-            response({'id': 'alma-123'}, 201), response({}, 201)
+            response({'request_id': 'alma-123'}, 201), response({}, 201)
         ]) as post, patch.object(billy, 'submit_transaction') as illiad_submit:
             with self.assertRaises(SystemExit) as exit_code:
                 self.run_main('alma')
@@ -146,7 +149,9 @@ class BillySystemTests(unittest.TestCase):
         alma_check.assert_not_called()
         alma_submit.assert_not_called()
         self.assertEqual(submit.call_count, 1)
-        self.assertEqual(self.results()[0]['Transaction number'], '123')
+        row = self.results()[0]
+        self.assertEqual(row['Transaction number'], '123')
+        self.assertEqual(ast.literal_eval(row['Transaction'])['ItemInfo4'], 'Hill')
 
     def test_validation_error_is_reported_without_submission(self):
         self.write_csv([
@@ -155,7 +160,7 @@ class BillySystemTests(unittest.TestCase):
         ])
         with patch('alma_api.requests.get', return_value=response({
             'status': {'value': 'ACTIVE'}
-        })), patch('alma_api.requests.post', return_value=response({'id': 'first'}, 201)) as post:
+        })), patch('alma_api.requests.post', return_value=response({'request_id': 'first'}, 201)) as post:
             with self.assertRaises(SystemExit) as exit_code:
                 self.run_main('alma')
         self.assertEqual(exit_code.exception.code, 5)
@@ -189,7 +194,7 @@ class BillySystemTests(unittest.TestCase):
 
     def test_alma_only_configuration_does_not_require_illiad_credentials(self):
         with patch.dict(os.environ, {
-            'PICKUP_LOCATIONS': 'Library',
+            'PICKUP_LOCATIONS': 'Hill',
             'ALMA_ENABLED': 'true',
             'ALMA_API_BASE': 'https://alma.example.test',
             'ALMA_API_KEY': 'alma-test-key',
@@ -198,6 +203,47 @@ class BillySystemTests(unittest.TestCase):
             settings = config._load_settings()
         self.assertEqual(settings.default_system, 'alma')
         self.assertEqual(settings.api_base, '')
+
+    def test_pickup_location_file_configures_codes_per_system(self):
+        pickup_file = self.root / 'pickup_locations.yaml'
+        pickup_file.write_text(
+            'pickup_locations:\n'
+            '  - label: Main Library\n'
+            '    illiad: Main\n'
+            '    alma: MAIN\n'
+            '  - label: Annex\n'
+            '    illiad: Annex\n'
+            '    alma: null\n',
+            encoding='utf-8',
+        )
+        with patch.dict(os.environ, {
+            'PICKUP_LOCATIONS_FILE': str(pickup_file),
+            'ALMA_ENABLED': 'false',
+            'DEFAULT_SYSTEM': 'illiad',
+        }, clear=True):
+            loaded_settings = config._load_settings()
+
+        self.assertEqual(
+            loaded_settings.pickup_locations,
+            {
+                'Main Library': {'illiad': 'Main', 'alma': 'MAIN'},
+                'Annex': {'illiad': 'Annex', 'alma': None},
+            },
+        )
+
+    def test_missing_system_pickup_mapping_fails_before_user_check(self):
+        self.write_csv([{'Item Type': 'book', 'Title': 'A book', 'Author': 'Author'}])
+        settings_without_alma_code = replace(
+            self.settings,
+            pickup_locations={'Hill': {'illiad': 'Hill', 'alma': None}},
+        )
+        with patch.object(billy, 'settings', settings_without_alma_code), \
+                patch('alma_api.requests.get') as get:
+            with self.assertRaises(SystemExit) as exit_code:
+                self.run_main('alma')
+
+        self.assertEqual(exit_code.exception.code, 3)
+        get.assert_not_called()
 
     def test_configuration_rejects_disabled_alma_before_requests(self):
         with patch.object(billy, 'settings', replace(self.settings, alma_enabled=False)), \
