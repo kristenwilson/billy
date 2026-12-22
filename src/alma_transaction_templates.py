@@ -192,7 +192,9 @@ def get_alma_transaction_templates_ris(
             'issn': entry.get('issn', ''),
             'doi': entry.get('doi', ''),
             'pickup_location_type': "LIBRARY",
-            'pickup_location': pickup,
+            'pickup_location': {
+                'value': pickup
+            },            
             'citation_type': {'value': alma_citation_type},
             'format': {'value': alma_format},
         }
