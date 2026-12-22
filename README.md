@@ -47,13 +47,8 @@ Use `-t` to run the script in test mode. This will output a list of transactions
 Use `--dev` to run the script in developer mode. This will output a list of transactions and errors without submitting, log only to the console, and give the output file a deterministic filename (for future testing).
 Both test modes still check the user against the selected API.
 
-## Alma notes
-Work to integrate billy.py with Alma resource sharing request functionality is still in progress. See caveats below.
-
-Alma integration should be tested against a non-production environment; its payload and response details are not fully verified. 
-
-Alma user lookup uses the supplied email or campus ID as the
-user identifier. Non-active accounts or expired accounts block processing.
+## Alma integration
+Work to integrate billy.py with Alma resource sharing functionality is still in progress. Alma integration should be tested against a non-production environment; its payload and response details are not fully verified. 
 
 ## RIS files
 RIS is a format for citation data used by many major databases and library applications. Place any RIS files you want to process in the 'data_files' folder. Properly formatted RIS files should be processed without any additional intervention.
