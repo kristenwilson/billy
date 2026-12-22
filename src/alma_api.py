@@ -112,7 +112,8 @@ def check_user_alma(user_id: str, api_base: str, api_key: str, messages: List[st
             raise APIError(f"Invalid or missing Alma user status for {user_id}.")
 
         if status.upper() == 'ACTIVE':
-            
+
+            # Check that the user's account is not expired.
             expiry_value = response_data.get('expiry_date') if isinstance(response_data, dict) else None
             expiry_date = None
             if isinstance(expiry_value, str) and expiry_value.strip():

@@ -184,11 +184,6 @@ def process_transaction(
     # Compute effective test/dev mode (either flag disables submission)
     testing = test_mode or dev_mode
     had_errors = False
-    messages.append(f'Target system: {system}')
-
-    # Map pickup locations to Alma codes if Alma is the default system.
-    if system == 'alma' and pickup:
-        pickup = get_alma_pickup_locations(pickup)
 
     # Log which mode the script is running in
     if dev_mode:
@@ -390,7 +385,13 @@ def main(
             not settings.alma_enabled or not settings.alma_api_base or not settings.alma_api_key
         ):
             raise ConfigError("Alma requires ALMA_ENABLED, ALMA_API_BASE and ALMA_API_KEY.")
-
+        
+        messages.append(f'Target system: {system}')
+        
+        # Map the pickup location to the Alma pickup location code.
+        if system == 'alma' and pickup:
+            pickup = get_alma_pickup_locations(pickup)
+        
         # Validate the file and get file type.
         filepath, filetype, messages = validate_file(filename, messages)
 
