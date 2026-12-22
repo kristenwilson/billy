@@ -16,6 +16,7 @@ Author: Kristen Wilson, NC State Libraries, kmblake@ncsu.edu
 
 import logging
 from typing import List, Tuple, Optional, Dict
+from datetime import date
 
 import requests
 
@@ -23,6 +24,7 @@ from exceptions import (
     APIError,
     APIAuthenticationError,
     UserNotFoundError,
+    UserNotClearedError,
     TransactionSubmissionError,
 )
 
@@ -58,7 +60,7 @@ def check_user_alma(user_id: str, api_base: str, api_key: str, messages: List[st
 
     try:
         logger.debug("Checking Alma user: %s", api_url)
-        response = requests.get(api_url, headers=headers, timeout=10)
+        response = requests.get(api_url, headers=headers, timeout=100)
 
         response_data = parse_alma_response(response)
         errors = get_alma_errors(response_data)
@@ -101,7 +103,8 @@ def check_user_alma(user_id: str, api_base: str, api_key: str, messages: List[st
 
         # No Alma-specific error was found; handle unexpected HTTP failures.
         response.raise_for_status()
-        
+
+        # Check that the user has an active account in Alma.
         status_data = response_data.get('status') if isinstance(response_data, dict) else None
         status = status_data.get('value') if isinstance(status_data, dict) else None
         if not isinstance(status, str) or not status.strip():
@@ -109,12 +112,26 @@ def check_user_alma(user_id: str, api_base: str, api_key: str, messages: List[st
             raise APIError(f"Invalid or missing Alma user status for {user_id}.")
 
         if status.upper() == 'ACTIVE':
-            messages.append(f'Alma user {user_id} confirmed and active.')
-            return messages
+            
+            expiry_value = response_data.get('expiry_date') if isinstance(response_data, dict) else None
+            expiry_date = None
+            if isinstance(expiry_value, str) and expiry_value.strip():
+                normalized_date = expiry_value.strip().removesuffix('Z')
+                expiry_date = date.fromisoformat(normalized_date)
+
+            if expiry_date is not None and expiry_date < date.today():
+                logger.error("Alma user %s is expired: %s", user_id, expiry_date)
+                raise UserNotClearedError(
+                f"Alma user {user_id} expired on {expiry_date}."
+                )
+            else:
+                messages.append(f'Alma user {user_id} confirmed and active.')
+                return messages
         else:
-            logger.warning("Alma user %s found but status is not active: %s", user_id, status)
-            messages.append(f'Alma user {user_id} found but may not be active.')
-            return messages
+            logger.error("Alma user %s is not active: %s", user_id, status)
+            raise UserNotClearedError(
+                f"Alma user {user_id} is not active (status: {status})."
+            )
 
     except requests.exceptions.Timeout as e:
         logger.error("Alma API request timed out for %s", api_url)

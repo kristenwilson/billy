@@ -99,7 +99,7 @@ def get_args() -> Tuple[str, str, str, bool, bool, str]:
         default=''
     )
     parser.add_argument(
-        '--system',
+        '-s', '--system',
         choices=('illiad', 'alma'),
         default=settings.default_system,
         help='Target system (defaults to DEFAULT_SYSTEM, or illiad).'
@@ -121,6 +121,28 @@ def get_args() -> Tuple[str, str, str, bool, bool, str]:
     
     return args.email, args.filename, args.pickup, args.test, args.dev, args.system
 
+
+def get_alma_pickup_locations(pickup: str) -> str:
+    """Convert an ILLiad pickup name to its Alma pickup code."""
+
+    if not pickup:
+        return ''
+
+    alma_pickup_locations = {
+        'Hill': 'DHHILL',
+        'Hunt': 'HUNT',
+        'Design': 'DESIGN',
+        'Natural Resources': 'NRL',
+        'Veterinary Medicine': 'VETMED',
+    }
+
+    try:
+        return alma_pickup_locations[pickup]
+    except KeyError:
+        raise ValidationError(
+            'The pickup location you have selected is '
+            'not valid for use with Alma.'
+        ) from None
 
 def process_transaction(
     filetype: str,
@@ -163,6 +185,10 @@ def process_transaction(
     testing = test_mode or dev_mode
     had_errors = False
     messages.append(f'Target system: {system}')
+
+    # Map pickup locations to Alma codes if Alma is the default system.
+    if system == 'alma' and pickup:
+        pickup = get_alma_pickup_locations(pickup)
 
     # Log which mode the script is running in
     if dev_mode:

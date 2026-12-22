@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 from alma_api import check_user_alma
-from exceptions import APIError
+from exceptions import APIError, UserNotClearedError
 
 
 class AlmaUserStatusTests(unittest.TestCase):
@@ -22,12 +22,12 @@ class AlmaUserStatusTests(unittest.TestCase):
         )
         self.assertEqual(messages, ['Alma user user confirmed and active.'])
 
-    def test_non_active_nested_status(self):
-        with self.assertLogs('alma_api', level='WARNING'):
-            messages = self.check_user_with_response(
-                {'status': {'desc': 'Inactive', 'value': 'INACTIVE'}}
-            )
-        self.assertEqual(messages, ['Alma user user found but may not be active.'])
+    def test_non_active_nested_status_aborts(self):
+        with self.assertLogs('alma_api', level='ERROR'):
+            with self.assertRaisesRegex(UserNotClearedError, 'is not active'):
+                self.check_user_with_response(
+                    {'status': {'desc': 'Inactive', 'value': 'INACTIVE'}}
+                )
 
     def test_malformed_or_missing_status_is_an_error(self):
         for data in ({}, {'status': 'ACTIVE'}, {'status': {}}, {'status': {'value': None}}):
